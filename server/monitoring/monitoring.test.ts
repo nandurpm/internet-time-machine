@@ -109,6 +109,27 @@ describe("persistence", () => {
     expect(repository.listOutages(endpoint.id)[0]?.scope).toBe("endpoint-local");
   });
 
+  it.each(["memory", "sqlite"])("updates a growing then recovered incident without duplicating it (%s)", (kind) => {
+    const directory = mkdtempSync(join(tmpdir(), "time-machine-"));
+    directories.push(directory);
+    const repository = kind === "sqlite"
+      ? new SqliteMonitoringRepository(join(directory, "monitor.sqlite"))
+      : new MemoryMonitoringRepository();
+    repository.saveEndpoint(endpoint);
+    const failures = [1, 2, 3, 4].map(timestamp =>
+      measurement({ timestamp, availability: false })
+    );
+    const first = detectEndpointOutages(endpoint.id, failures.slice(0, 3))[0];
+    repository.saveOutage(first);
+    repository.saveOutage(detectEndpointOutages(endpoint.id, failures)[0]);
+    expect(repository.listOutages(endpoint.id)).toMatchObject([{ id: first.id, consecutiveFailures: 4, resolvedAt: null }]);
+    const recovered = [...failures, measurement({ timestamp: 5, availability: true })];
+    const finished = detectEndpointOutages(endpoint.id, recovered)[0];
+    repository.saveOutage(finished);
+    repository.saveOutage({ ...finished, id: "duplicate" });
+    expect(repository.listOutages(endpoint.id)).toMatchObject([{ id: first.id, consecutiveFailures: 4, resolvedAt: 5 }]);
+  });
+
   it("supports an in-memory repository for isolated tests", () => {
     const repository = new MemoryMonitoringRepository();
     repository.saveEndpoint(endpoint);

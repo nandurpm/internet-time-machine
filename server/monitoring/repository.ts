@@ -38,7 +38,13 @@ export class MemoryMonitoringRepository implements MonitoringRepository {
     return this.outages.filter(event => event.endpointId === endpointId && event.startedAt >= from && event.startedAt <= to).sort((a, b) => a.startedAt - b.startedAt);
   }
   saveOutage(event: OutageEvent) {
-    if (!this.outages.some(existing => existing.endpointId === event.endpointId && existing.startedAt === event.startedAt)) this.outages.push(event);
+    const existingIndex = this.outages.findIndex(existing => existing.endpointId === event.endpointId && existing.startedAt === event.startedAt);
+    if (existingIndex === -1) {
+      this.outages.push(event);
+    } else {
+      const existing = this.outages[existingIndex];
+      this.outages[existingIndex] = { ...event, id: existing.id };
+    }
   }
 }
 
@@ -97,7 +103,11 @@ export class SqliteMonitoringRepository implements MonitoringRepository {
   }
   saveOutage(event: OutageEvent) {
     const existing = this.database.prepare("SELECT id FROM outage_events WHERE endpoint_id = ? AND started_at = ? LIMIT 1").get(event.endpointId, event.startedAt);
-    if (!existing) this.database.prepare("INSERT INTO outage_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(event.id, event.endpointId, event.startedAt, event.resolvedAt, event.consecutiveFailures, event.scope, event.summary, Number(event.isDemo));
+    if (!existing) {
+      this.database.prepare("INSERT INTO outage_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(event.id, event.endpointId, event.startedAt, event.resolvedAt, event.consecutiveFailures, event.scope, event.summary, Number(event.isDemo));
+    } else {
+      this.database.prepare("UPDATE outage_events SET resolved_at = ?, consecutive_failures = ?, scope = ?, summary = ?, is_demo = ? WHERE endpoint_id = ? AND started_at = ?").run(event.resolvedAt, event.consecutiveFailures, event.scope, event.summary, Number(event.isDemo), event.endpointId, event.startedAt);
+    }
   }
 }
 
