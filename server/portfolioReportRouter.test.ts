@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+// This routing test must not initialize the real shared monitoring database.
+vi.mock("./monitoring/service", () => ({}));
+
 vi.mock("./portfolioReports", () => ({
   getAdminPortfolioRunHistory: vi.fn(),
   getPortfolioReportArchive: vi.fn(),
